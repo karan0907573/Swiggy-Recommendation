@@ -8,15 +8,15 @@ A **content-based restaurant recommendation system** built using **Machine Learn
 
 Food delivery platforms like Swiggy handle massive restaurant data. This project demonstrates how **data preprocessing, feature encoding, and similarity-based ML techniques** can be combined to build a real-world recommendation engine.
 
-The application allows users to explore restaurants across cities and cuisines with an intuitive UI.
+The application allows users to explore restaurants across cities, localities and cuisines with an intuitive UI, enabling fine‑grained neighbourhood filtering.
 
 ---
 
 ## 🎯 Objectives
 
-* Clean and preprocess real-world restaurant data
-* Encode categorical features using One-Hot Encoding and Multi-Label Encoding
-* Build a recommendation engine using **Cosine Similarity**
+* Clean and preprocess real-world restaurant data (including locality standardization)
+* Encode categorical features including city, locality (One-Hot) and cuisine (Multi-Label)
+* Scale numerical features and build a recommendation engine using **Cosine Similarity**
 * Deploy the model using **Streamlit** for interactive usage
 
 ---
@@ -50,7 +50,9 @@ swiggy-recommendation/
 │   └── encoded_data.csv       # Encoded numerical dataset
 ├── models/
 │   ├── city_encoder.pkl       # OneHotEncoder for city
-│   └── cuisine_encoder.pkl    # MultiLabelBinarizer for cuisine
+│   ├── locality_encoder.pkl   # OneHotEncoder for locality
+│   ├── cuisine_encoder.pkl    # MultiLabelBinarizer for cuisine
+│   └── scaler.pkl             # MinMaxScaler for numerical features
 ├── notebooks/
 │   ├── 01_data_cleaning.ipynb
 │   ├── 02_encoding.ipynb
@@ -65,14 +67,14 @@ swiggy-recommendation/
 
 The dataset contains restaurant-level information with the following columns:
 
-* **Categorical:** name, city, cuisine
+* **Categorical:** name, city, locality, cuisine
 * **Numerical:** rating, rating_count, cost
 * **Others:** link, address, menu, license number
 
 ### Data Cleaning Highlights
 
 * Removed duplicates
-* Handled missing values
+* Handled missing values and standardized locality labels
 * Cleaned textual numeric fields (e.g., "₹ 200", "50+ ratings", "--")
 * Converted all ML features to numeric format
 
@@ -81,10 +83,11 @@ The dataset contains restaurant-level information with the following columns:
 ## ⚙️ Feature Engineering
 
 * **City:** One-Hot Encoded
+* **Locality:** One-Hot Encoded to support neighbourhood filtering
 * **Cuisine:** Split into multiple labels and encoded using MultiLabelBinarizer
-* **Numerical Features:** rating, rating_count, cost (scaled using MinMaxScaler)
+* **Numerical Features:** rating, rating_count, cost (scaled using MinMaxScaler via scaler.pkl)
 
-Final encoded dataset contains **897 numerical features**.
+Final encoded dataset contains **897+ features** (including locality vectors).
 
 ---
 
@@ -106,6 +109,7 @@ Final encoded dataset contains **897 numerical features**.
 ### User Inputs
 
 * Select City (optional)
+* Select Locality (optional) – neighbourhood within a city
 * Select one or more cuisines
 * Minimum rating
 * Budget range
@@ -155,6 +159,8 @@ The app will open automatically in your browser.
 * Include user feedback & ratings
 * Deploy on cloud (AWS / Streamlit Cloud)
 * Add restaurant images and menu previews
+* Incorporate cuisine/price trends over time
+* Support more granular locality-based recommendations
 
 ---
 

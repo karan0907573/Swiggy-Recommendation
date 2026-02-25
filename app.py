@@ -2,10 +2,29 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import pickle
+from helper import prepare_user_vector, get_custom_recommendations
 
-from sklearn.metrics.pairwise import cosine_similarity
-from sklearn.preprocessing import MinMaxScaler
+@st.cache_data
+def load_data():
+    clean_df = pd.read_csv("data/cleaned_data.csv")
+    encoded_df = pd.read_csv("data/encoded_data.csv")
+    return clean_df, encoded_df
 
+@st.cache_resource
+def load_models():
+    with open("models/city_encoder.pkl", "rb") as f:
+        city_encoder = pickle.load(f)
+    
+    with open("models/locality_encoder.pkl", "rb") as f:
+        locality_encoder = pickle.load(f)
+
+    with open("models/cuisine_encoder.pkl", "rb") as f:
+        cuisine_encoder = pickle.load(f)
+
+    with open("models/scaler.pkl", "rb") as f:
+        scaler = pickle.load(f)
+
+    return city_encoder, locality_encoder, cuisine_encoder, scaler
 # =========================
 # App Config
 # =========================
@@ -20,28 +39,10 @@ st.write("Get restaurant recommendations based on your preferences")
 # =========================
 # Load Data & Models
 # =========================
-@st.cache_data
-def load_data():
-    clean_df = pd.read_csv("data/cleaned_data.csv")
-    encoded_df = pd.read_csv("data/encoded_data.csv")
-    return clean_df, encoded_df
 
-@st.cache_resource
-def load_models():
-    with open("models/city_encoder.pkl", "rb") as f:
-        city_encoder = pickle.load(f)
-
-    with open("models/cuisine_encoder.pkl", "rb") as f:
-        cuisine_encoder = pickle.load(f)
-
-    scaler = MinMaxScaler()
-    return city_encoder, cuisine_encoder, scaler
 
 clean_df, encoded_df = load_data()
-city_encoder, cuisine_encoder, scaler = load_models()
-
-# Fit scaler
-encoded_scaled = scaler.fit_transform(encoded_df)
+city_encoder, locality_encoder, cuisine_encoder, scaler = load_models()
 
 # =========================
 # Sidebar – User Input
@@ -50,9 +51,14 @@ st.sidebar.header("🔧 User Preferences")
 
 city_option = st.sidebar.selectbox(
     "Select City (Optional)",
-    options=["Any"] + sorted(clean_df['city'].unique())
+    options=["Any"] + sorted(clean_df['main_city'].unique())
 )
-
+if city_option != "Any":
+    filtered_df =clean_df[(clean_df['main_city'] == city_option) & (clean_df['locality'] != 'unknown')]
+else:
+    filtered_df = pd.DataFrame(columns=['locality'])
+locality_options = [""] + sorted(filtered_df['locality'].unique())
+locality = st.sidebar.selectbox("Preferred Locality (Optional)", options=locality_options)
 selected_cuisines = st.sidebar.multiselect(
     "Select Cuisines",
     options=sorted(cuisine_encoder.classes_)
@@ -63,68 +69,31 @@ cost = st.sidebar.slider("Budget (₹)", 50, 1000, 300, 50)
 top_n = st.sidebar.slider("Number of Recommendations", 5, 20, 10)
 
 # =========================
-# Recommendation Functions
-# =========================
-def prepare_user_vector(city, cuisines, rating, cost):
-    # City encoding
-    if city == "Any":
-        city_vec = np.zeros((1, len(city_encoder.get_feature_names_out())))
-        city_df = pd.DataFrame(
-            city_vec,
-            columns=city_encoder.get_feature_names_out(['city'])
-        )
-    else:
-        city_vec = city_encoder.transform([[city]])
-        city_df = pd.DataFrame(
-            city_vec,
-            columns=city_encoder.get_feature_names_out(['city'])
-        )
-
-    # Cuisine encoding
-    cuisine_vec = cuisine_encoder.transform([cuisines])
-    cuisine_df = pd.DataFrame(
-        cuisine_vec,
-        columns=cuisine_encoder.classes_
-    )
-
-    # Numerical features
-    num_df = pd.DataFrame(
-        [[rating, 0, cost]],
-        columns=['rating', 'rating_count', 'cost']
-    )
-
-    # Combine
-    user_df = pd.concat([city_df, cuisine_df, num_df], axis=1)
-    user_df = user_df.reindex(columns=encoded_df.columns, fill_value=0)
-
-    return scaler.transform(user_df)
-
-def get_recommendations(user_vector, top_n):
-    similarities = cosine_similarity(user_vector, encoded_scaled)
-    top_indices = similarities[0].argsort()[::-1][1:top_n + 1]
-    return clean_df.iloc[top_indices]
-
-# =========================
 # Generate Recommendations
 # =========================
+
 if st.button("🔍 Recommend Restaurants"):
     if not selected_cuisines:
         st.warning("Please select at least one cuisine")
     else:
         user_vector = prepare_user_vector(
+            {"city_encoder": city_encoder,"locality_encoder": locality_encoder, "cuisine_encoder": cuisine_encoder},
+            scaler,
+            encoded_df,
             city_option,
+            locality,
             selected_cuisines,
             rating,
             cost
         )
 
-        results = get_recommendations(user_vector, top_n)
+        results = get_custom_recommendations(user_vector, encoded_df, clean_df, top_n)
 
-        if city_option != "Any":
-            results = results[results['city'] == city_option]
+        # if city_option != "Any":
+        #     results = results[results['main_city'] == city_option]
 
         st.subheader("✨ Recommended Restaurants")
         st.dataframe(
-            results[['name', 'city', 'cuisine', 'rating', 'cost']],
+            results[['name', 'main_city', 'locality', 'cuisine', 'rating', 'cost']],
             use_container_width=True
         )
